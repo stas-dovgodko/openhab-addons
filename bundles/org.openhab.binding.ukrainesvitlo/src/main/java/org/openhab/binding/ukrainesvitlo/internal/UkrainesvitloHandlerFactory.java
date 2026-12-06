@@ -14,12 +14,13 @@ package org.openhab.binding.ukrainesvitlo.internal;
 
 import static org.openhab.binding.ukrainesvitlo.internal.UkrainesvitloBindingConstants.*;
 
+import java.net.CookieManager;
+import java.net.http.HttpClient;
 import java.util.HashMap;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.ukrainesvitlo.internal.handler.UkrainesvitloRegionThingHandler;
 import org.openhab.binding.ukrainesvitlo.internal.handler.UkrainesvitloServiceBridgeHandler;
 import org.openhab.binding.ukrainesvitlo.internal.net.HttpHelper;
@@ -27,7 +28,6 @@ import org.openhab.binding.ukrainesvitlo.internal.provider.DtekJsonProvider;
 import org.openhab.binding.ukrainesvitlo.internal.provider.ESvitloProvider;
 import org.openhab.binding.ukrainesvitlo.internal.provider.OutageProviderFactory;
 import org.openhab.binding.ukrainesvitlo.internal.provider.YasnoProvider;
-import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
@@ -35,7 +35,7 @@ import org.openhab.core.thing.binding.BaseThingHandlerFactory;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
+import org.osgi.service.component.annotations.Deactivate;
 
 /**
  * Creates thing and bridge handlers for the binding.
@@ -50,21 +50,25 @@ public class UkrainesvitloHandlerFactory extends BaseThingHandlerFactory {
     private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(new ThingTypeUID(BINDING_ID, THING_BRIDGE),
             new ThingTypeUID(BINDING_ID, THING_REGION));
 
-    private final HttpClientFactory httpClientFactory;
     private final HttpClient httpClient;
     private final OutageProviderFactory providerFactory;
 
     @Activate
-    public UkrainesvitloHandlerFactory(@Reference HttpClientFactory httpClientFactory) {
-        this.httpClientFactory = httpClientFactory;
-        this.httpClient = httpClientFactory.getCommonHttpClient();
-        HttpHelper helper = new HttpHelper(this.httpClient);
+    public UkrainesvitloHandlerFactory() {
+        httpClient = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
+                .cookieHandler(new CookieManager()).build();
+        HttpHelper helper = new HttpHelper(httpClient);
 
         var providers = new HashMap<String, org.openhab.binding.ukrainesvitlo.internal.provider.OutageProvider>();
         providers.put("yasno", new YasnoProvider(helper));
         providers.put("dtek_json", new DtekJsonProvider(helper));
         providers.put("e-svitlo", new ESvitloProvider(helper));
         this.providerFactory = new OutageProviderFactory(providers);
+    }
+
+    @Deactivate
+    public void deactivate() {
+        httpClient.shutdownNow();
     }
 
     @Override

@@ -13,16 +13,26 @@
 package org.openhab.binding.ukrainesvitlo.internal.net;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
+import java.util.StringJoiner;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.util.FormContentProvider;
-import org.eclipse.jetty.util.Fields;
 
 /**
- * Thin wrapper around Jetty HTTP client.
+ * Sends HTTP requests for outage schedule providers.
  *
  * @author stand - Initial contribution
  */
@@ -35,28 +45,47 @@ public class HttpHelper {
         this.http = http;
     }
 
-    public String getText(String url, int timeoutMs) throws Exception {
-        ContentResponse resp = http.newRequest(url).timeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-                .send();
-        int code = resp.getStatus();
-        if (code < 200 || code >= 300) {
-            throw new IOException("HTTP " + code + " for " + url);
-        }
-        return resp.getContentAsString();
+    public String getText(String url, int timeoutMs) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).build();
+        return send(request, timeoutMs);
     }
 
-    public String postForm(String url, Map<String, String> form, int timeoutMs) throws Exception {
-        var req = http.POST(url);
-        Fields fields = new Fields();
-        for (var e : form.entrySet()) {
-            fields.add(e.getKey(), e.getValue());
+    public String postForm(String url, Map<String, String> form, int timeoutMs)
+            throws IOException, InterruptedException {
+        StringJoiner body = new StringJoiner("&");
+        for (var field : form.entrySet()) {
+            body.add(URLEncoder.encode(field.getKey(), StandardCharsets.UTF_8) + "="
+                    + URLEncoder.encode(field.getValue(), StandardCharsets.UTF_8));
         }
-        req.content(new FormContentProvider(fields));
-        ContentResponse resp = req.timeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS).send();
-        int code = resp.getStatus();
+
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(BodyPublishers.ofString(body.toString())).build();
+        return send(request, timeoutMs);
+    }
+
+    private String send(HttpRequest request, int timeoutMs) throws IOException, InterruptedException {
+        // Wait for the entire response body within the configured request timeout.
+        var pending = http.sendAsync(request, BodyHandlers.ofString());
+        HttpResponse<String> response;
+        try {
+            response = pending.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+            throw new HttpTimeoutException("HTTP request timed out for " + request.uri());
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            throw e;
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException cause) {
+                throw cause;
+            }
+            throw new IOException(e.getCause());
+        }
+        int code = response.statusCode();
         if (code < 200 || code >= 300) {
-            throw new IOException("HTTP " + code + " for " + url);
+            throw new IOException("HTTP " + code + " for " + request.uri());
         }
-        return resp.getContentAsString();
+        return Objects.requireNonNull(response.body());
     }
 }
