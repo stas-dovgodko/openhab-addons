@@ -25,15 +25,15 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class ProviderData {
     public static final String E_SVITLO_BASE = "https://sm.e-svitlo.com.ua/ip_cabinet/restfull_api/improvise/";
 
+    private static final String OUTAGE_DATA_UA_BASE = "https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/";
+
     public static final Map<String, java.util.List<String>> DTEK_PROVIDER_URLS = java.util.Collections
             .unmodifiableMap(new java.util.HashMap<>() {
                 {
-                    put("kyiv_region", java.util.List
-                            .of("https://github.com/Baskerville42/outage-data-ua/raw/main/data/kyiv-region.json"));
-                    put("dnipro", java.util.List
-                            .of("https://github.com/Baskerville42/outage-data-ua/raw/main/data/dnipro.json"));
-                    put("odesa", java.util.List
-                            .of("https://github.com/Baskerville42/outage-data-ua/raw/main/data/odesa.json"));
+                    put("kyiv", java.util.List.of(OUTAGE_DATA_UA_BASE + "kyiv.json"));
+                    put("kyiv_region", java.util.List.of(OUTAGE_DATA_UA_BASE + "kyiv-region.json"));
+                    put("dnipro", java.util.List.of(OUTAGE_DATA_UA_BASE + "dnipro.json"));
+                    put("odesa", java.util.List.of(OUTAGE_DATA_UA_BASE + "odesa.json"));
                     put("khmelnytskyi", java.util.List.of(
                             "https://github.com/yaroslav2901/OE_OUTAGE_DATA/raw/main/data/Khmelnytskoblenerho.json"));
                     put("ivano_frankivsk", java.util.List.of(
